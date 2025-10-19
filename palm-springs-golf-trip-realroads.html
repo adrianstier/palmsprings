@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Palm Springs Golf Trip — Real-Road Routes</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body, #map { height:100%; margin:0; }
+  .legend {
+    position: fixed; bottom: 16px; left: 16px; z-index: 9999;
+    background: rgba(255,255,255,0.96); padding: 12px 14px; border: 1px solid #ddd;
+    border-radius: 12px; font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+  }
+  .legend .title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+  .leaflet-popup-content { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .popup-img { width:100%; height:auto; border-radius: 10px; display:block; margin:6px 0; }
+  .btns a { text-decoration: none; margin-right: 10px; }
+  .recenter {
+    position: fixed; bottom: 16px; right: 16px; z-index: 9999;
+    background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 8px 12px;
+    font: 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.06); cursor: pointer;
+  }
+  .darknote { color: #666; margin-top: 6px; font-size: 12px; }
+  .chip { display:inline-block; padding: 2px 6px; border-radius: 6px; color:#fff; font-weight:600; margin-right:6px; }
+  .Thu { background:#1f78b4; } .Fri { background:#33a02c; } .Sat { background:#e6550d; } .Sun { background:#6a3d9a; }
+
+  .label { 
+    background: rgba(255,255,255,0.9); 
+    border: 1px solid rgba(0,0,0,0.15); 
+    padding: 2px 6px; 
+    border-radius: 6px; 
+    font: 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  }
+  .label.golf-Thu { color:#1f78b4; }
+  .label.golf-Fri { color:#33a02c; }
+  .label.golf-Sat { color:#e6550d; }
+  .label.golf-Sun { color:#6a3d9a; }
+  .label.poi-bar { color:#0a7a3c; }
+  .label.poi-ace { color:#9d2b2b; }
+  .label.poi-restaurant { color:#c75b00; }
+  .label.poi-airbnb { color:#333; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="legend">
+  <div class="title">Palm Springs Golf Trip · Oct 23–26</div>
+  <div>
+    <span class="chip Thu">Thu</span>
+    <span class="chip Fri">Fri</span>
+    <span class="chip Sat">Sat</span>
+    <span class="chip Sun">Sun</span>
+    &nbsp; ⛳ Courses · 🚗 Drive Times (real roads) · 🍸 Bars · 🏨 Ace · 🍽 Restaurants · 🏠 Airbnb
+  </div>
+  <div class="darknote"><i>Routes load live from OSRM over HTTPS. Bold times are your static plan.</i></div>
+</div>
+<div class="recenter" onclick="fitAll()">Recenter</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const D = {
+  airbnb: { name: "Airbnb", addr: "1890 S Navajo Dr, Palm Springs, CA 92264", lat: 33.7968, lon: -116.5352 },
+  ace: { name: "Ace Hotel & Swim Club", addr: "701 E Palm Canyon Dr, Palm Springs, CA 92264", lat: 33.800633, lon: -116.539902 },
+  courses: [
+    { day:"Thu", name:"Cimarron Golf Resort – Boulder Course", short:"Thu – Cimarron", addr:"67603 30th Ave, Cathedral City, CA",
+      lat:33.83050, lon:-116.48650,
+      img:"https://palmsprings.twoguyswhogolf.com/reviews/cimarron/Cimarron_Boulder_Course_0004altwa1.jpg",
+      quote:"Views for days and a fun layout with variety.", cite:"GolfPass", static:"<b>18 min · 9 mi</b>", color:"#1f78b4" },
+    { day:"Fri", name:"Palm Desert Country Club", short:"Fri – Palm Desert CC", addr:"77-200 California Dr, Palm Desert, CA 92211",
+      lat:33.7440, lon:-116.3190,
+      img:"https://palmdesertgolf.com/wp-content/uploads/2016/11/palm-desert-country-club-golf-course-1.jpg",
+      quote:"Great value and playable for all handicaps.", cite:"Club reviews", static:"<b>28 min · 17 mi</b>", color:"#33a02c" },
+    { day:"Sat", name:"Desert Princess Country Club", short:"Sat – Desert Princess", addr:"28555 Landau Blvd, Cathedral City, CA 92234",
+      lat:33.8416845, lon:-116.480013,
+      img:"https://www.desertprincesscc.com/wp-content/uploads/sites/9477/2024/10/header_01.jpg?crop=1&h=700&w=1920",
+      quote:"In great shape; enjoyable without being punishing.", cite:"Tripadvisor", static:"<b>17 min · 8 mi</b>", color:"#e6550d" },
+    { day:"Sun", name:"Mission Hills North – Gary Player", short:"Sun – Mission Hills", addr:"70705 Ramon Rd, Rancho Mirage, CA 92270",
+      lat:33.814347, lon:-116.427087,
+      img:"https://www.missionhillsnorth.com/wp-content/uploads/sites/9494/2024/11/IMG_20610117.png?w=1024",
+      quote:"Excellent conditions and smooth greens.", cite:"Golf community", static:"<b>27 min · 16 mi</b>", color:"#6a3d9a" }
+  ],
+  bars: [
+    { name:"Bootlegger Tiki", short:"🍸 Bootlegger Tiki", addr:"1101 N Palm Canyon Dr", lat:33.8420, lon:-116.5466 },
+    { name:"Bar Cecil", short:"🍸 Bar Cecil", addr:"1555 S Palm Canyon Dr", lat:33.80399, lon:-116.54670 },
+    { name:"The Tailor Shop", short:"🍸 Tailor Shop", addr:"140 W Via Lola", lat:33.83752, lon:-116.54740 }
+  ],
+  restaurants: [
+    { name:"Workshop Kitchen + Bar", short:"🍽 Workshop", addr:"800 N Palm Canyon Dr", lat:33.83664, lon:-116.54667 },
+    { name:"Tac/Quila", short:"🍽 Tac/Quila", addr:"415 N Palm Canyon Dr", lat:33.82782, lon:-116.54652 },
+    { name:"Birba", short:"🍽 Birba", addr:"622 N Palm Canyon Dr", lat:33.83443, lon:-116.54684 }
+  ]
+};
+
+function navBtns(lat, lon) {
+  const g = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+  const a = `http://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`;
+  return `<div class="btns" style="margin-top:6px">
+    <a href="${g}" target="_blank">🗺 Google Maps</a>
+    <a href="${a}" target="_blank">🍎 Apple Maps</a>
+  </div>`;
+}
+
+const map = L.map('map', { zoomControl: true });
+const light = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap, &copy; CARTO' });
+
+const groups = {
+  courses: L.layerGroup().addTo(map),
+  barsAce: L.layerGroup().addTo(map),
+  restaurants: L.layerGroup(),
+  airbnb: L.layerGroup().addTo(map),
+  drivetimes: L.layerGroup().addTo(map)
+};
+
+const colorMap = { Thu:'blue', Fri:'green', Sat:'orange', Sun:'violet' };
+function coloredIcon(color) {
+  return L.icon({
+    iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
+    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+    iconSize:[25,41], iconAnchor:[12,41], popupAnchor:[1,-34], shadowSize:[41,41]
+  });
+}
+
+// Courses: popups + permanent labels with bold times
+D.courses.forEach(c => {
+  const html = `<b>${c.name}</b><br><small>${c.addr}</small>
+                <img class="popup-img" src="${c.img}" alt="${c.name} photo"/>
+                <div>“${c.quote}” — <span style="color:#666">${c.cite}</span></div>
+                ${navBtns(c.lat, c.lon)}`;
+  const marker = L.marker([c.lat, c.lon], { icon: coloredIcon(colorMap[c.day] || 'blue') })
+    .bindPopup(html)
+    .addTo(groups.courses);
+  marker.bindTooltip(`${c.short} · ${c.static}`, { permanent:true, direction:"right", className:`label golf-${c.day}` });
+});
+
+// Bars + Ace
+D.bars.forEach(b => {
+  const html = `<b>${b.name}</b><br>${b.addr}${navBtns(b.lat,b.lon)}`;
+  const m = L.marker([b.lat, b.lon]).bindPopup(html).addTo(groups.barsAce);
+  m.bindTooltip(b.short, { permanent:true, direction:"right", className:"label poi-bar" });
+});
+const ace = D.ace;
+const mAce = L.marker([ace.lat, ace.lon]).bindPopup(`<b>${ace.name}</b><br>${ace.addr}${navBtns(ace.lat, ace.lon)}`).addTo(groups.barsAce);
+mAce.bindTooltip("🏨 Ace Hotel", { permanent:true, direction:"right", className:"label poi-ace" });
+
+// Restaurants
+D.restaurants.forEach(r => {
+  const html = `<b>${r.name}</b><br>${r.addr}${navBtns(r.lat,r.lon)}`;
+  const m = L.marker([r.lat, r.lon], {
+    icon: L.divIcon({ className:'', html:'<div style="background:#FF8800;color:#fff;padding:4px 6px;border-radius:6px">🍽</div>' })
+  }).bindPopup(html).addTo(groups.restaurants);
+  m.bindTooltip(r.short, { permanent:true, direction:"right", className:"label poi-restaurant" });
+});
+
+// Airbnb
+const ab = D.airbnb;
+const mAb = L.marker([ab.lat, ab.lon]).bindPopup(`<b>${ab.name}</b><br>${ab.addr}${navBtns(ab.lat,ab.lon)}`).addTo(groups.airbnb);
+mAb.bindTooltip("🏠 Airbnb – Navajo Dr", { permanent:true, direction:"right", className:"label poi-airbnb" });
+[5,10,15].forEach(mi => L.circle([ab.lat, ab.lon], {radius: mi*1609.34, color:'#4A72D9', weight:2, fill:false, opacity:0.6}).addTo(groups.airbnb));
+
+// Real road routes from OSRM (public demo)
+async function addRouteOSRM(fromLat, fromLon, toLat, toLon, color, label) {
+  const url = `https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('OSRM response not ok');
+    const data = await res.json();
+    if (!data.routes || !data.routes[0]) throw new Error('No route found');
+    const coords = data.routes[0].geometry.coordinates.map(([lon,lat]) => [lat,lon]);
+    const line = L.polyline(coords, { color, weight:5, opacity:0.9, dashArray:'6,6' }).addTo(groups.drivetimes);
+    line.bindTooltip(label, { sticky:true });
+  } catch (e) {
+    console.warn('Routing failed', e);
+  }
+}
+
+// Build routes (visible by default)
+D.courses.forEach(c => {
+  const lbl = `${c.short} · ${c.static.replace(/<[^>]+>/g,'')}`;
+  addRouteOSRM(ab.lat, ab.lon, c.lat, c.lon, c.color, lbl);
+});
+
+// Controls
+L.control.layers(
+  { 'Light (OSM)': light, 'Dark (CARTO)': dark },
+  {
+    '⛳ Courses (Thu–Sun)': groups.courses,
+    '🚗 Drive Times (real roads)': groups.drivetimes,
+    '🍸 Bars + 🏨 Ace': groups.barsAce,
+    '🍽 Restaurants (toggle)': groups.restaurants,
+    '🏠 Airbnb + rings': groups.airbnb
+  },
+  { collapsed:false }
+).addTo(map);
+
+// Fit & recenter
+function fitAll() {
+  const pts = [ [ab.lat,ab.lon], [ace.lat,ace.lon],
+    ...D.courses.map(c=>[c.lat,c.lon]), ...D.bars.map(b=>[b.lat,b.lon]), ...D.restaurants.map(r=>[r.lat,r.lon]) ];
+  const lats = pts.map(p=>p[0]), lons = pts.map(p=>p[1]);
+  map.fitBounds([[Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]], { padding:[24,24] });
+}
+window.fitAll = fitAll;
+fitAll();
+</script>
+</body>
+</html>
